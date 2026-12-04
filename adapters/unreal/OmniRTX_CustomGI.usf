@@ -1,0 +1,40 @@
+// OmniRTX_CustomGI.usf
+// Unreal Engine 5 Custom Node / Global Shader helper for Hardware RT or SSGI passes.
+// Made by Rishon — free to use with credit.
+//
+// Inputs if pasted into a Material Custom Node:
+//   WorldNormal (float3), CameraVector (float3), Roughness (float),
+//   PixelPos (float2), FrameIdx (float), RandU (float2)
+
+#ifndef OMNIRTX_UE5_CUSTOM_USF
+#define OMNIRTX_UE5_CUSTOM_USF
+
+float3 OmniUE_SampleGGXMicrofacet(float3 WorldNormal, float3 ViewDir, float Roughness, float2 U)
+{
+    float3 up = abs(WorldNormal.z) < 0.999f ? float3(0.0f, 0.0f, 1.0f) : float3(1.0f, 0.0f, 0.0f);
+    float3 T = normalize(cross(up, WorldNormal));
+    float3 B = cross(WorldNormal, T);
+
+    // Transform ViewDir into tangent space
+    float3 Ve = float3(dot(ViewDir, T), dot(ViewDir, B), max(1e-4f, dot(ViewDir, WorldNormal)));
+    float alpha = max(0.001f, Roughness * Roughness);
+
+    float3 Vh = normalize(float3(alpha * Ve.x, alpha * Ve.y, Ve.z));
+    float lensq = Vh.x * Vh.x + Vh.y * Vh.y;
+    float3 T1 = lensq > 0.0f ? float3(-Vh.y, Vh.x, 0.0f) * rsqrt(lensq) : float3(1.0f, 0.0f, 0.0f);
+    float3 T2 = cross(Vh, T1);
+
+    float r = sqrt(saturate(U.x));
+    float phi = 6.2831853f * U.y;
+    float t1 = r * cos(phi);
+    float t2 = r * sin(phi);
+    float s = 0.5f * (1.0f + Vh.z);
+    t2 = (1.0f - s) * sqrt(max(0.0f, 1.0f - t1 * t1)) + s * t2;
+
+    float3 Nh = t1 * T1 + t2 * T2 + sqrt(max(0.0f, 1.0f - t1 * t1 - t2 * t2)) * Vh;
+    float3 H_ts = normalize(float3(alpha * Nh.x, alpha * Nh.y, max(0.0f, Nh.z)));
+
+    return normalize(H_ts.x * T + H_ts.y * B + H_ts.z * WorldNormal);
+}
+
+#endif // OMNIRTX_UE5_CUSTOM_USF
